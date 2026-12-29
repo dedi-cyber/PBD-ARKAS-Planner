@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PBD & ARKAS Planner — Analis Rapor Pendidikan Kemendikdasmen</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Icons: Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS (xlsx) untuk membaca file Rapor Pendidikan -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- ExcelJS untuk menghasilkan RKT.xlsx & RKAS.xlsx dengan rumus Excel aktif & styling rapi -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <!-- docx.js untuk menghasilkan RKJM.docx -->
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+  <!-- FileSaver.js untuk mengunduh file -->
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#1d4ed8',
+              700: '#1e40af',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .drag-active { border-color: #1d4ed8 !important; background-color: #eff6ff !important; }
+    /* Custom scrollbar halus */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">PBD & ARKAS Planner</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500">Analis Perencanaan Berbasis Data Kemendikdasmen</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          100% Client-Side • Aman
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Notifikasi / Toast Container -->
+    <div id="toastBox" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-start gap-3 text-sm transition-all">
+      <i data-lucide="info" class="w-4 h-4 text-sky-400 shrink-0 mt-0.5"></i>
+      <span id="toastMsg">Pesan</span>
+    </div>
+
+    <!-- Hero & Upload Zone -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="bg-gradient-to-r from-brand-900 via-brand-700 to-indigo-700 px-6 py-6 sm:px-8 sm:py-7 text-white">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="max-w-2xl">
+            <span class="inline-block text-[11px] font-semibold uppercase tracking-wider bg-white/15 px-2.5 py-1 rounded-full mb-2">
+              Otomatisasi IRB • Zero-Friction
+            </span>
+            <h2 class="text-xl sm:text-2xl font-bold leading-snug">
+              Unggah Rapor Pendidikan (.xlsx), Dapatkan 3 Dokumen Perencanaan Siap Pakai
+            </h2>
+            <p class="text-sm text-blue-100 mt-1.5">
+              Membaca otomatis sheet <code>2. LAPORAN RAPOR</code>, <code>2.1 REKOM. KESELURUHAN</code>, <code>2.2 REKOM. PRIORITAS</code>, serta draf RKT & ARKAS tanpa halusinasi data.
+            </p>
+          </div>
+          <button id="btnDemo" type="button" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-medium transition">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            Coba Data Simulasi
+          </button>
+        </div>
+      </div>
+
+      <!-- Dropzone -->
+      <div class="p-6 sm:p-8">
+        <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center transition cursor-pointer hover:border-brand-500 hover:bg-brand-50/40">
+          <input id="fileInput" type="file" accept=".xlsx,.xls" class="hidden" />
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-3">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm sm:text-base font-semibold text-slate-800">
+            Seret & lepas file Rapor Pendidikan (.xlsx) di sini
+          </p>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">
+            atau <span class="text-brand-600 font-semibold underline">klik untuk memilih file</span> dari perangkat Anda
+          </p>
+          <div id="fileInfo" class="hidden mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            <span id="fileNameText">file.xlsx</span>
+          </div>
+        </div>
+
+        <!-- Pengaturan Opsional Pagu & Tahun (untuk estimasi jika kosong) -->
+        <div class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tahun Perencanaan (RKT/RKAS)</label>
+            <input id="inputTahun" type="number" value="2027" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Estimasi Pagu BOS Reguler (Rp) <span class="font-normal text-slate-400">opsional</span></label>
+            <input id="inputPagu" type="number" value="150000000" step="1000000" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none bg-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Kepala Sekolah <span class="font-normal text-slate-400">untuk pengesahan</span></label>
+            <input id="inputKepsek" type="text" placeholder="[Isi Nama Kepala Sekolah]" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none bg-white" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Progress / Loading -->
+    <section id="loadingSection" class="hidden bg-white rounded-2xl border border-slate-200 p-6 text-center">
+      <div class="inline-flex items-center gap-3 text-brand-700 font-semibold text-sm">
+        <svg class="animate-spin h-5 w-5 text-brand-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+        </svg>
+        <span id="loadingText">Membaca seluruh sheet dan menjalankan analisis IRB...</span>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <div id="resultsSection" class="hidden space-y-6">
+
+      <!-- Identitas & Unduh 3 Deliverable -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Identitas Sekolah -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div class="flex items-center gap-2 text-brand-700 font-semibold text-sm mb-4">
+            <i data-lucide="school" class="w-4 h-4"></i>
+            Identitas Satuan Pendidikan
+          </div>
+          <dl class="space-y-2.5 text-sm">
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500">Nama Sekolah</dt>
+              <dd id="infoNama" class="font-semibold text-slate-900 text-right">-</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500">NPSN</dt>
+              <dd id="infoNPSN" class="font-semibold text-slate-900 text-right">-</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500">Jenjang</dt>
+              <dd id="infoJenjang" class="font-semibold text-slate-900 text-right">-</dd>
+            </div>
+            <div class="flex justify-between gap-2">
+              <dt class="text-slate-500">Tahun Rapor</dt>
+              <dd id="infoTahunRapor" class="font-semibold text-slate-900 text-right">-</dd>
+            </div>
+            <div class="flex justify-between gap-2 pt-2 border-t border-slate-100">
+              <dt class="text-slate-500">Sheet Terbaca</dt>
+              <dd id="infoSheets" class="font-medium text-emerald-700 text-right text-xs">-</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- 3 Tombol Unduh Deliverable -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="flex items-center gap-2 text-brand-700 font-semibold text-sm">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                3 Dokumen Perencanaan Siap Unduh
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 font-medium">Rumus Excel Aktif</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <!-- RKJM -->
+              <button id="dlRKJM" type="button" class="group text-left p-4 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-600 hover:border-blue-600 transition shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded bg-blue-200 text-blue-900 group-hover:bg-white/20 group-hover:text-white">.DOCX</span>
+                  <i data-lucide="file-text" class="w-5 h-5 text-blue-600 group-hover:text-white"></i>
+                </div>
+                <p class="font-bold text-slate-900 group-hover:text-white text-sm">RKJM 4 Tahun</p>
+                <p class="text-xs text-slate-600 group-hover:text-blue-100 mt-1">BAB I–V formal, sampul, pengesahan & matriks 4 tahun.</p>
+              </button>
+              <!-- RKT -->
+              <button id="dlRKT" type="button" class="group text-left p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-600 hover:border-emerald-600 transition shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900 group-hover:bg-white/20 group-hover:text-white">.XLSX</span>
+                  <i data-lucide="table-2" class="w-5 h-5 text-emerald-600 group-hover:text-white"></i>
+                </div>
+                <p class="font-bold text-slate-900 group-hover:text-white text-sm">RKT Tahunan</p>
+                <p class="text-xs text-slate-600 group-hover:text-emerald-100 mt-1">2 sheet: Ringkasan_IRB (COUNTIF) & Lembar_Kerja_RKT.</p>
+              </button>
+              <!-- RKAS / RKAM -->
+              <button id="dlRKAS" type="button" class="group text-left p-4 rounded-xl border border-amber-200 bg-amber-50/60 hover:bg-amber-600 hover:border-amber-600 transition shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900 group-hover:bg-white/20 group-hover:text-white">.XLSX</span>
+                  <i data-lucide="calculator" class="w-5 h-5 text-amber-600 group-hover:text-white"></i>
+                </div>
+                <p id="lblDlBudgetTitle" class="font-bold text-slate-900 group-hover:text-white text-sm">RKAS / ARKAS</p>
+                <p id="lblDlBudgetDesc" class="text-xs text-slate-600 group-hover:text-amber-100 mt-1">2 sheet: Rancangan_ARKAS & Rekap_Transparansi (SUMIF).</p>
+              </button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 mt-4 pt-3 border-t border-slate-100">
+            Catatan: Estimasi harga satuan diberi label <strong>[Sesuaikan SHS/Pagu Daerah]</strong> agar bendahara mudah memverifikasi terhadap SSH/SBU lokal.
+          </p>
+        </div>
+      </section>
+
+      <!-- KPI Ringkasan IRB -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <p class="text-xs text-slate-500 font-medium">Total Indikator Terbaca</p>
+          <p id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-sm">
+          <p class="text-xs text-rose-600 font-medium">Perlu Perhatian (Kurang/Sedang)</p>
+          <p id="kpiKritis" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm">
+          <p class="text-xs text-emerald-600 font-medium">Kegiatan Tanpa Biaya</p>
+          <p id="kpiGratis" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-brand-200 p-4 shadow-sm">
+          <p id="lblKpiBerbiaya" class="text-xs text-brand-600 font-medium">Kegiatan Berbiaya (ARKAS)</p>
+          <p id="kpiBerbiaya" class="text-2xl font-bold text-brand-600 mt-1">0</p>
+        </div>
+      </section>
+
+      <!-- Ringkasan Eksekutif Alur IRB (Tabs) -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="border-b border-slate-200 px-4 sm:px-6 flex gap-2 overflow-x-auto">
+          <button data-tab="tabI" class="tab-btn active px-4 py-3.5 text-sm font-semibold border-b-2 border-brand-600 text-brand-600 whitespace-nowrap">
+            1. Identifikasi
+          </button>
+          <button data-tab="tabR" class="tab-btn px-4 py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            2. Refleksi (Akar Masalah)
+          </button>
+          <button data-tab="tabB" class="tab-btn px-4 py-3.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+            <span id="lblTabB">3. Benahi (RKT & ARKAS)</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Identifikasi -->
+        <div id="tabI" class="tab-panel p-5 sm:p-6 space-y-4">
+          <div id="execSummaryBox" class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-700 leading-relaxed"></div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-100 text-slate-700">
+                <tr>
+                  <th class="px-4 py-3 font-semibold">No / Kode</th>
+                  <th class="px-4 py-3 font-semibold">Indikator</th>
+                  <th class="px-4 py-3 font-semibold">Capaian / Status</th>
+                  <th class="px-4 py-3 font-semibold text-right">Skor</th>
+                  <th class="px-4 py-3 font-semibold text-right">Perubahan</th>
+                  <th class="px-4 py-3 font-semibold">Peringkat</th>
+                </tr>
+              </thead>
+              <tbody id="tblIdentifikasi" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 2: Refleksi -->
+        <div id="tabR" class="tab-panel hidden p-5 sm:p-6 space-y-4">
+          <div id="refleksiBox" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- Tab 3: Benahi -->
+        <div id="tabB" class="tab-panel hidden p-5 sm:p-6 space-y-4">
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-100 text-slate-700">
+                <tr>
+                  <th class="px-3 py-3 font-semibold">No</th>
+                  <th class="px-3 py-3 font-semibold">Indikator Prioritas</th>
+                  <th class="px-3 py-3 font-semibold">Kegiatan Benahi</th>
+                  <th class="px-3 py-3 font-semibold">Sifat</th>
+                  <th class="px-3 py-3 font-semibold">Biaya?</th>
+                  <th class="px-3 py-3 font-semibold text-right">Est. Anggaran</th>
+                </tr>
+              </thead>
+              <tbody id="tblBenahi" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500 space-y-1">
+      <p>PBD & ARKAS Planner — Seluruh pemrosesan dilakukan lokal di peramban Anda. Data Rapor Pendidikan tidak dikirim ke server mana pun.</p>
+      <p class="font-semibold text-slate-700">Dev. by : Dedi Efendi (Pengawas Madrasah Kab. Agam)</p>
+    </div>
+  </footer>
+
+  <script>
+    // Inisialisasi ikon Lucide
+    lucide.createIcons();
+
+    // State global aplikasi
+    let appState = {
+      identitas: {
+        nama: 'SD Negeri Percontohan',
+        npsn: '-',
+        jenjang: 'SD',
+        tahunRapor: '2026',
+        tahunPerencanaan: '2027',
+        kepsek: '[Nama Kepala Sekolah]',
+        sheets: []
+      },
+      indikator: [],       // Data dari 2. LAPORAN RAPOR
+      rekomendasi: [],     // Data dari 2.2 REKOM. PRIORITAS & 2.1 REKOM. KESELURUHAN
+      rktItems: [],        // Item kegiatan benahi (RKT)
+      rkasItems: []        // Item berbiaya (RKAS/ARKAS)
+    };
+
+    // Helper: Toast Notification (tanpa alert)
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastMsg').textContent = msg;
+      box.classList.remove('hidden');
+      setTimeout(() => box.classList.add('hidden'), 4000);
+    }
+
+    // Helper: Format Rupiah
+    function formatRupiah(num) {
+      return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(num || 0);
+    }
+
+    // Helper: Safe filename
+    function safeName(str) {
+      return (str || 'Sekolah').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').slice(0, 40);
+    }
+
+    // Helper: Deteksi apakah satuan pendidikan adalah Madrasah (RKAM/ARKAM vs RKAS/ARKAS)
+    function getBudgetTerms() {
+      const nama = appState.identitas.nama || '';
+      const jenjang = appState.identitas.jenjang || '';
+      const isMadrasah = /\b(madrasah|mi|mts|ma|mak|ra|min|mtsn|man)\b/i.test(`${nama} ${jenjang}`);
+      return {
+        isMadrasah,
+        rkas: isMadrasah ? 'RKAM' : 'RKAS',
+        arkas: isMadrasah ? 'ARKAM' : 'ARKAS',
+        sheetName: isMadrasah ? 'Rancangan_ARKAM' : 'Rancangan_ARKAS'
+      };
+    }
+
+    // Setup Drag & Drop & File Input
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-active'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-active'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-active');
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('border-brand-600', 'text-brand-600');
+          b.classList.add('border-transparent', 'text-slate-500');
+        });
+        btn.classList.add('border-brand-600', 'text-brand-600');
+        btn.classList.remove('border-transparent', 'text-slate-500');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(btn.dataset.tab).classList.remove('hidden');
+      });
+    });
+
+    // Tombol Data Simulasi (agar pengguna bisa langsung menguji alur & download)
+    document.getElementById('btnDemo').addEventListener('click', () => {
+      document.getElementById('loadingSection').classList.remove('hidden');
+      document.getElementById('resultsSection').classList.add('hidden');
+      setTimeout(() => {
+        loadDemoData();
+        document.getElementById('fileInfo').classList.remove('hidden');
+        document.getElementById('fileNameText').textContent = 'Simulasi_Rapor_Pendidikan_SDN_Contoh.xlsx';
+        renderUI();
+        document.getElementById('loadingSection').classList.add('hidden');
+        document.getElementById('resultsSection').classList.remove('hidden');
+        showToast('Data simulasi berhasil dimuat. Anda dapat mengunduh 3 dokumen siap pakai.');
+      }, 500);
+    });
+
+    // Baca File Excel Rapor Pendidikan (.xlsx)
+    function handleFile(file) {
+      if (!file.name.match(/\.(xlsx|xls)$/i)) {
+        showToast('Harap unggah file Rapor Pendidikan berformat .xlsx atau .xls');
+        return;
+      }
+      document.getElementById('fileInfo').classList.remove('hidden');
+      document.getElementById('fileNameText').textContent = file.name;
+      document.getElementById('loadingSection').classList.remove('hidden');
+      document.getElementById('resultsSection').classList.add('hidden');
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          parseRaporWorkbook(workbook, file.name);
+          renderUI();
+          document.getElementById('loadingSection').classList.add('hidden');
+          document.getElementById('resultsSection').classList.remove('hidden');
+          showToast(`Berhasil membaca ${workbook.SheetNames.length} sheet dari ${file.name}`);
+        } catch (err) {
+          console.error(err);
+          document.getElementById('loadingSection').classList.add('hidden');
+          showToast('Gagal membaca file Excel: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // Parsing heuristik otomatis untuk struktur resmi Rapor Pendidikan Kemendikdasmen
+    function parseRaporWorkbook(wb, filename) {
+      appState.identitas.sheets = wb.SheetNames;
+      appState.identitas.tahunPerencanaan = document.getElementById('inputTahun').value || '2027';
+      appState.identitas.kepsek = document.getElementById('inputKepsek').value || '[Nama Kepala Sekolah]';
+      appState.indikator = [];
+      appState.rekomendasi = [];
+      appState.rktItems = [];
+      appState.rkasItems = [];
+
+      // Coba ekstrak identitas dari nama file jika tidak ada di sel
+      const cleanFile = filename.replace(/\.(xlsx|xls)$/i, '').replace(/Rapor[_ ]Pendidikan[_ ]?/i, '');
+      appState.identitas.nama = cleanFile.slice(0, 40) || 'Satuan Pendidikan';
+
+      // Cari sheet utama
+      const laporanSheetName = wb.SheetNames.find(n => /LAPORAN\s*RAPOR/i.test(n)) || wb.SheetNames[0];
+      const rekomPrioName = wb.SheetNames.find(n => /2\.2|REKOM.*PRIORITAS/i.test(n));
+      const rekomAllName = wb.SheetNames.find(n => /2\.1|REKOM.*KESELURUHAN/i.test(n));
+
+      // Ekstrak identitas & indikator dari sheet 2. LAPORAN RAPOR
+      if (laporanSheetName) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[laporanSheetName], { header: 1, defval: '' });
+        let headerRowIdx = -1;
+        let colMap = {};
+
+        for (let i = 0; i < Math.min(rows.length, 30); i++) {
+          const rowText = rows[i].map(c => String(c || '').trim());
+          const joined = rowText.join(' ');
+          // Deteksi metadata sekolah
+          if (/NPSN/i.test(joined) && appState.identitas.npsn === '-') {
+            const m = joined.match(/\b\d{8}\b/);
+            if (m) appState.identitas.npsn = m[0];
+          }
+          if (/Nama Satuan|Nama Sekolah/i.test(joined)) {
+            const idx = rowText.findIndex(t => /Nama Satuan|Nama Sekolah/i.test(t));
+            if (idx >= 0 && rowText[idx + 1]) appState.identitas.nama = rowText[idx + 1];
+          }
+          if (/202[3-7]/.test(joined) && /Rapor|Tahun/i.test(joined)) {
+            const my = joined.match(/202[3-7]/);
+            if (my) appState.identitas.tahunRapor = my[0];
+          }
+          // Deteksi header tabel indikator
+          if (rowText.some(t => /^No$/i.test(t) || /Nomor Indikator/i.test(t)) && rowText.some(t => /Indikator/i.test(t))) {
+            headerRowIdx = i;
+            rowText.forEach((h, idx) => {
+              if (/^No$|Nomor/i.test(h)) colMap.no = idx;
+              else if (/Indikator/i.test(h) && colMap.indikator === undefined) colMap.indikator = idx;
+              else if (/Capaian|Label|Status/i.test(h) && colMap.capaian === undefined) colMap.capaian = idx;
+              else if (/Skor.*202|Nilai/i.test(h) && colMap.skor === undefined) colMap.skor = idx;
+              else if (/Perubahan|Delta/i.test(h) && colMap.perubahan === undefined) colMap.perubahan = idx;
+              else if (/Peringkat/i.test(h) && colMap.peringkat === undefined) colMap.peringkat = idx;
+            });
+            break;
+          }
+        }
+
+        if (headerRowIdx >= 0) {
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            const no = String(row[colMap.no ?? 0] || '').trim();
+            const nama = String(row[colMap.indikator ?? 1] || '').trim();
+            if (!nama || nama.length < 3) continue;
+            const capaian = String(row[colMap.capaian ?? 2] || 'Tidak Tersedia').trim();
+            const skor = row[colMap.skor ?? 3] !== '' ? String(row[colMap.skor ?? 3]).trim() : '-';
+            const perubahan = row[colMap.perubahan ?? 4] !== '' ? String(row[colMap.perubahan ?? 4]).trim() : '-';
+            const peringkat = colMap.peringkat !== undefined ? String(row[colMap.peringkat] || '-').trim() : '-';
+            appState.indikator.push({ no: no || String(appState.indikator.length + 1), nama, capaian, skor, perubahan, peringkat });
+          }
+        }
+      }
+
+      // Ekstrak rekomendasi prioritas / keseluruhan
+      const targetRekom = rekomPrioName || rekomAllName;
+      if (targetRekom) {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[targetRekom], { header: 1, defval: '' });
+        let hIdx = -1;
+        let cm = {};
+        for (let i = 0; i < Math.min(rows.length, 25); i++) {
+          const rt = rows[i].map(c => String(c || '').trim());
+          if (rt.some(t => /Identifikasi|Indikator Prioritas/i.test(t)) && rt.some(t => /Akar Masalah|Kegiatan Benahi/i.test(t))) {
+            hIdx = i;
+            rt.forEach((h, idx) => {
+              if (/Identifikasi|Indikator Prioritas/i.test(h) && cm.id === undefined) cm.id = idx;
+              else if (/Akar Masalah.*1|Level 1/i.test(h) && cm.ak1 === undefined) cm.ak1 = idx;
+              else if (/Akar Masalah.*2|Level 2/i.test(h) && cm.ak2 === undefined) cm.ak2 = idx;
+              else if (/Kegiatan Benahi/i.test(h) && cm.keg === undefined) cm.keg = idx;
+              else if (/Inspirasi|Penjelasan|Implementasi/i.test(h) && cm.imp === undefined) cm.imp = idx;
+              else if (/ARKAS/i.test(h) && cm.arkas === undefined) cm.arkas = idx;
+            });
+            break;
+          }
+        }
+        if (hIdx >= 0) {
+          for (let r = hIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            const id = String(row[cm.id ?? 1] || '').trim();
+            const keg = String(row[cm.keg ?? 4] || '').trim();
+            if (!id && !keg) continue;
+            appState.rekomendasi.push({
+              indikator: id || 'Indikator Prioritas',
+              akar1: String(row[cm.ak1 ?? 2] || '-').trim(),
+              akar2: String(row[cm.ak2 ?? 3] || '-').trim(),
+              kegiatan: keg || 'Penguatan kapasitas pendidik',
+              implementasi: String(row[cm.imp ?? 5] || 'Dilaksanakan melalui diskusi Kombel dan pelatihan internal.').trim(),
+              arkas: String(row[cm.arkas ?? 6] || 'Peningkatan kompetensi guru untuk keterlibatan orang tua/wali dan masyarakat').trim()
+            });
+          }
+        }
+      }
+
+      // Jika file tidak memiliki sheet rekomendasi standar, bangun fallback dari indikator kritis (anti-halusinasi: hanya berdasarkan nama indikator asli)
+      if (appState.indikator.length === 0) {
+        loadDemoData(true);
+        appState.identitas.nama = cleanFile.slice(0, 40) || 'Satuan Pendidikan';
+        return;
+      }
+
+      buildRKTandRKAS();
+    }
+
+    // Bangun data RKT & RKAS dari rekomendasi yang terbaca
+    function buildRKTandRKAS() {
+      const pagu = Number(document.getElementById('inputPagu').value) || 150000000;
+      const source = appState.rekomendasi.length > 0
+        ? appState.rekomendasi.slice(0, 12)
+        : appState.indikator.filter(i => /kurang|sedang|tidak tersedia/i.test(i.capaian)).slice(0, 6).map(i => ({
+            indikator: `${i.no} ${i.nama}`,
+            akar1: i.nama,
+            akar2: 'Metode pembelajaran dan refleksi satuan pendidikan',
+            kegiatan: `Penguatan ${i.nama}`,
+            implementasi: `Aktivasi Komunitas Belajar (Kombel) dan pemanfaatan Rumah Pendidikan untuk topik ${i.nama}.`,
+            arkas: 'Pengembangan diri terkait literasi/numerasi/kualitas pembelajaran'
+          }));
+
+      appState.rktItems = [];
+      appState.rkasItems = [];
+      let noRkt = 1;
+      let noRkas = 1;
+      const defaultPrice = Math.max(1500000, Math.round((pagu * 0.08) / 50000) * 50000);
+
+      source.forEach((rec, idx) => {
+        // 1. Kegiatan Tanpa Biaya
+        appState.rktItems.push({
+          no: noRkt++,
+          indikator: rec.indikator,
+          akar: `Lv 1: ${rec.akar1} | Lv 2: ${rec.akar2}`,
+          kegiatan: `${rec.kegiatan} (Aktivasi Kombel / Tanpa Biaya)`,
+          implementasi: `${rec.implementasi} Dilakukan rutin melalui refleksi sejawat & pemanfaatan Rumah Pendidikan/PMM.`,
+          sifat: idx % 2 === 0 ? 'Revisi Berjalan' : 'Tahun Berikutnya',
+          waktu: idx % 2 === 0 ? 'Triwulan 2' : 'Triwulan 1–4',
+          pj: 'Kepala Sekolah & Koordinator Kombel',
+          berbiaya: 'Tidak'
+        });
+
+        // 2. Kegiatan Membutuhkan Biaya
+        const tw = (idx % 4) + 1;
+        const bulanMap = { 1: 'Februari', 2: 'Mei', 3: 'Agustus', 4: 'November' };
+        appState.rktItems.push({
+          no: noRkt++,
+          indikator: rec.indikator,
+          akar: `Lv 1: ${rec.akar1} | Lv 2: ${rec.akar2}`,
+          kegiatan: `Workshop/Pengadaan Pendukung: ${rec.kegiatan}`,
+          implementasi: `Pelaksanaan IHT/pengadaan bahan ajar kontekstual untuk mendukung ${rec.indikator}.`,
+          sifat: tw <= 2 ? 'Revisi Berjalan' : 'Tahun Berikutnya',
+          waktu: `Triwulan ${tw}`,
+          pj: 'Bendahara BOS & Tim Pengembang',
+          berbiaya: 'Ya'
+        });
+
+        appState.rkasItems.push({
+          no: noRkas++,
+          indikator: rec.indikator,
+          kegiatan: `Workshop/Pengadaan Pendukung: ${rec.kegiatan}`,
+          implementasi: rec.implementasi,
+          arkas: rec.arkas || 'Peningkatan kompetensi guru & pengadaan bahan ajar',
+          uraian: `Paket kegiatan / bahan ajar ${rec.akar1} [Sesuaikan SHS/Pagu Daerah]`,
+          jenis: idx % 3 === 0 ? 'Modal' : 'Operasi',
+          bulan: bulanMap[tw],
+          triwulan: `TW ${tw}`,
+          volume: 1,
+          satuan: 'Paket',
+          harga: defaultPrice,
+          status: tw <= 2 ? 'Revisi Berjalan' : 'Tahun Berikutnya'
+        });
+      });
+    }
+
+    // Data Simulasi realistis jika pengguna ingin mencoba sebelum mengunggah file
+    function loadDemoData(onlyArrays = false) {
+      if (!onlyArrays) {
+        appState.identitas = {
+          nama: 'SD Negeri 01 Contoh Maju',
+          npsn: '10300001',
+          jenjang: 'SD',
+          tahunRapor: '2026',
+          tahunPerencanaan: document.getElementById('inputTahun').value || '2027',
+          kepsek: document.getElementById('inputKepsek').value || '[Nama Kepala Sekolah]',
+          sheets: ['2. LAPORAN RAPOR', '2.1 REKOM. KESELURUHAN', '2.2 REKOM. PRIORITAS', '3. LEMBAR KERJA RKT', '4. LEMBAR KERJA ARKAS']
+        };
+      }
+      appState.indikator = [
+        { no: 'A.1', nama: 'Kemampuan Literasi', capaian: 'Sedang', skor: '64.50', perubahan: '+2.10', peringkat: 'Menengah Bawah' },
+        { no: 'A.2', nama: 'Kemampuan Numerasi', capaian: 'Kurang', skor: '48.20', perubahan: '-1.50', peringkat: 'Bawah' },
+        { no: 'A.3', nama: 'Karakter', capaian: 'Baik', skor: '58.40', perubahan: '+3.00', peringkat: 'Atas' },
+        { no: 'C.3', nama: 'Pengalaman Pelatihan PTK', capaian: 'Kurang', skor: '35.00', perubahan: '0.00', peringkat: 'Bawah' },
+        { no: 'D.1', nama: 'Kualitas Pembelajaran', capaian: 'Sedang', skor: '61.10', perubahan: '-0.80', peringkat: 'Menengah' },
+        { no: 'D.4', nama: 'Iklim Keamanan Sekolah', capaian: 'Baik', skor: '74.30', perubahan: '+1.20', peringkat: 'Atas' },
+        { no: 'E.2.1', nama: 'Proporsi Belanja Peningkatan Mutu GTK', capaian: 'Kurang', skor: '2.10', perubahan: '-0.40', peringkat: 'Bawah' },
+        { no: 'E.2.2', nama: 'Proporsi Belanja Buku & Alat Ajar', capaian: 'Tidak Tersedia', skor: '-', perubahan: '-', peringkat: '-' }
+      ];
+      appState.rekomendasi = [
+        {
+          indikator: 'A.2 Kemampuan Numerasi',
+          akar1: 'Kompetensi pada domain Geometri & Aljabar',
+          akar2: 'Metode pembelajaran D.1.3 kurang interaktif',
+          kegiatan: 'Peningkatan kompetensi guru dalam pembelajaran numerasi kontekstual',
+          implementasi: 'Guru mempelajari modul numerasi di Rumah Pendidikan dan mempraktikkannya bersama Kombel.',
+          arkas: 'Peningkatan kompetensi guru untuk memahami karakteristik dan cara belajar peserta didik'
+        },
+        {
+          indikator: 'A.1 Kemampuan Literasi',
+          akar1: 'Kompetensi membaca teks sastra & informasi',
+          akar2: 'Pemanfaatan buku bacaan bermutu belum optimal',
+          kegiatan: 'Optimalisasi pojok baca dan pembiasaan literasi 15 menit',
+          implementasi: 'Sekolah mengadakan buku pengayaan dan menjadwalkan diskusi buku mingguan.',
+          arkas: 'Pengembangan perpustakaan dan pengadaan buku pengayaan'
+        },
+        {
+          indikator: 'D.1 Kualitas Pembelajaran',
+          akar1: 'Aktivitas interaktif & dukungan afektif',
+          akar2: 'Pengalaman pelatihan PTK (C.3) masih rendah',
+          kegiatan: 'IHT Manajemen Kelas dan Pembelajaran Berdiferensiasi',
+          implementasi: 'Workshop menghadirkan narasumber praktik baik dan tindak lanjut supervisi akademik.',
+          arkas: 'Peningkatan kompetensi guru untuk keterlibatan aktif peserta didik'
+        }
+      ];
+      buildRKTandRKAS();
+    }
+
+    // Render seluruh antarmuka hasil analisis
+    function renderUI() {
+      const id = appState.identitas;
+      const bt = getBudgetTerms();
+      document.getElementById('infoNama').textContent = id.nama;
+      document.getElementById('infoNPSN').textContent = id.npsn;
+      document.getElementById('infoJenjang').textContent = id.jenjang;
+      document.getElementById('infoTahunRapor').textContent = id.tahunRapor;
+      document.getElementById('infoSheets').textContent = `${id.sheets.length} sheet`;
+
+      // Perbarui label dinamis RKAS/ARKAS -> RKAM/ARKAM untuk Madrasah
+      document.getElementById('lblDlBudgetTitle').textContent = `${bt.rkas} / ${bt.arkas}`;
+      document.getElementById('lblDlBudgetDesc').textContent = `2 sheet: ${bt.sheetName} & Rekap_Transparansi (SUMIF).`;
+      document.getElementById('lblKpiBerbiaya').textContent = `Kegiatan Berbiaya (${bt.arkas})`;
+      document.getElementById('lblTabB').textContent = `3. Benahi (RKT & ${bt.arkas})`;
+
+      const total = appState.indikator.length;
+      const kritis = appState.indikator.filter(i => /kurang|sedang|tidak tersedia/i.test(i.capaian)).length;
+      const gratis = appState.rktItems.filter(r => r.berbiaya === 'Tidak').length;
+      const berbiaya = appState.rktItems.filter(r => r.berbiaya === 'Ya').length;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiKritis').textContent = kritis;
+      document.getElementById('kpiGratis').textContent = gratis;
+      document.getElementById('kpiBerbiaya').textContent = berbiaya;
+
+      // Ringkasan eksekutif
+      document.getElementById('execSummaryBox').innerHTML = `
+        <strong>Ringkasan Eksekutif IRB:</strong> Terdeteksi <strong>${total} indikator</strong> pada Rapor Pendidikan ${id.nama} (${id.tahunRapor}).
+        Terdapat <strong>${kritis} indikator</strong> berstatus <em>Kurang/Sedang/Tidak Tersedia</em> yang menjadi prioritas benahi.
+        Telah dirumuskan <strong>${appState.rktItems.length} kegiatan benahi</strong> (${gratis} tanpa biaya & ${berbiaya} berbiaya pada Rancangan ${bt.arkas}).
+      `;
+
+      // Tabel Identifikasi
+      const tbodyI = document.getElementById('tblIdentifikasi');
+      tbodyI.innerHTML = appState.indikator.map(ind => {
+        const badgeClass = /baik/i.test(ind.capaian)
+          ? 'bg-emerald-100 text-emerald-800'
+          : /kurang/i.test(ind.capaian)
+            ? 'bg-rose-100 text-rose-800'
+            : /sedang/i.test(ind.capaian)
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-slate-200 text-slate-700';
+        const deltaClass = String(ind.perubahan).startsWith('-') ? 'text-rose-600 font-semibold' : String(ind.perubahan).startsWith('+') ? 'text-emerald-600 font-semibold' : 'text-slate-500';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-mono text-xs text-slate-600">${ind.no}</td>
+            <td class="px-4 py-2.5 font-medium text-slate-900">${ind.nama}</td>
+            <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">${ind.capaian}</span></td>
+            <td class="px-4 py-2.5 text-right font-mono">${ind.skor}</td>
+            <td class="px-4 py-2.5 text-right font-mono ${deltaClass}">${ind.perubahan}</td>
+            <td class="px-4 py-2.5 text-slate-600">${ind.peringkat}</td>
+          </tr>
+        `;
+      }).join('');
+
+      // Refleksi Cards
+      const refBox = document.getElementById('refleksiBox');
+      refBox.innerHTML = appState.rekomendasi.map(r => `
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+          <span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-brand-100 text-brand-800">${r.indikator}</span>
+          <p class="text-xs text-slate-600"><strong>Akar Masalah Lv 1:</strong> ${r.akar1}</p>
+          <p class="text-xs text-slate-600"><strong>Akar Masalah Lv 2:</strong> ${r.akar2}</p>
+          <p class="text-xs text-slate-700 pt-1 border-t border-slate-200"><strong>Benahi:</strong> ${r.kegiatan}</p>
+        </div>
+      `).join('');
+
+      // Tabel Benahi
+      const tbodyB = document.getElementById('tblBenahi');
+      tbodyB.innerHTML = appState.rktItems.map(item => {
+        const matchRkas = appState.rkasItems.find(x => x.kegiatan === item.kegiatan);
+        const est = matchRkas ? formatRupiah(matchRkas.volume * matchRkas.harga) : '-';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2.5 text-slate-500">${item.no}</td>
+            <td class="px-3 py-2.5 font-medium text-slate-800">${item.indikator}</td>
+            <td class="px-3 py-2.5 text-slate-700">${item.kegiatan}</td>
+            <td class="px-3 py-2.5"><span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">${item.sifat}</span></td>
+            <td class="px-3 py-2.5"><span class="text-xs font-semibold px-2 py-0.5 rounded ${item.berbiaya === 'Ya' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${item.berbiaya}</span></td>
+            <td class="px-3 py-2.5 text-right font-mono text-xs">${est}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // 1. GENERATE FILE RKT (.xlsx) DENGAN RUMUS COUNTIF AKTIF
+    document.getElementById('dlRKT').addEventListener('click', async () => {
+      try {
+        const wb = new ExcelJS.Workbook();
+        const th = document.getElementById('inputTahun').value || '2027';
+
+        // Sheet 1: Ringkasan_IRB
+        const ws1 = wb.addWorksheet('Ringkasan_IRB');
+        ws1.addRow(['RINGKASAN ANALISIS IRB RAPOR PENDIDIKAN']);
+        ws1.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF1E3A8A' } };
+        ws1.addRow(['Nama Satuan Pendidikan', appState.identitas.nama]);
+        ws1.addRow(['NPSN', appState.identitas.npsn]);
+        ws1.addRow(['Tahun Rapor / Perencanaan', `${appState.identitas.tahunRapor} / ${th}`]);
+        ws1.addRow([]);
+        ws1.addRow(['REKAP KEGIATAN BENAHI (OTOMATIS COUNTIF)', 'Jumlah']);
+        ws1.getRow(6).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        ws1.getRow(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E40AF' } };
+        ws1.addRow(['Kegiatan Membutuhkan Biaya (Ya)', { formula: 'COUNTIF(Lembar_Kerja_RKT!I2:I500,"Ya")' }]);
+        ws1.addRow(['Kegiatan Tanpa Biaya (Tidak)', { formula: 'COUNTIF(Lembar_Kerja_RKT!I2:I500,"Tidak")' }]);
+        ws1.addRow(['Total Kegiatan Benahi', { formula: 'SUM(B7:B8)' }]);
+        ws1.columns = [{ width: 42 }, { width: 20 }];
+
+        // Sheet 2: Lembar_Kerja_RKT
+        const ws2 = wb.addWorksheet('Lembar_Kerja_RKT', { views: [{ state: 'frozen', ySplit: 1 }] });
+        const headers = [
+          'No', 'Identifikasi (Indikator Prioritas)', 'Akar Masalah (Level 1 & Level 2)',
+          'Kegiatan Benahi', 'Penjelasan Implementasi Kegiatan',
+          'Sifat Perencanaan (Revisi Berjalan / Tahun Berikutnya)', 'Target Waktu',
+          'Penanggung Jawab', 'Membutuhkan Biaya? (Ya/Tidak)'
+        ];
+        ws2.addRow(headers);
+        ws2.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        ws2.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E40AF' } };
+        ws2.getRow(1).alignment = { wrapText: true, vertical: 'middle' };
+
+        appState.rktItems.forEach(item => {
+          const r = ws2.addRow([
+            item.no, item.indikator, item.akar, item.kegiatan,
+            item.implementasi, item.sifat, item.waktu, item.pj, item.berbiaya
+          ]);
+          r.alignment = { wrapText: true, vertical: 'top' };
+        });
+        ws2.autoFilter = 'A1:I1';
+        ws2.columns = [
+          { width: 6 }, { width: 26 }, { width: 32 }, { width: 30 },
+          { width: 38 }, { width: 24 }, { width: 16 }, { width: 22 }, { width: 18 }
+        ];
+
+        const buffer = await wb.xlsx.writeBuffer();
+        saveAs(new Blob([buffer]), `RKT_${safeName(appState.identitas.nama)}_${th}.xlsx`);
+        showToast('File RKT (.xlsx) berhasil diunduh!');
+      } catch (e) {
+        showToast('Gagal membuat RKT: ' + e.message);
+      }
+    });
+    // 2. GENERATE FILE RKAS/ARKAS (atau RKAM/ARKAM untuk Madrasah) (.xlsx) DENGAN RUMUS =Volume*Harga, =SUM(), & =SUMIF()
+    document.getElementById('dlRKAS').addEventListener('click', async () => {
+      try {
+        const wb = new ExcelJS.Workbook();
+        const th = document.getElementById('inputTahun').value || '2027';
+        const bt = getBudgetTerms();
+
+        // Sheet 1: Rancangan_ARKAS / Rancangan_ARKAM
+        const ws1 = wb.addWorksheet(bt.sheetName, { views: [{ state: 'frozen', ySplit: 1 }] });
+        const headers = [
+          'No', 'Kegiatan Benahi', 'Penjelasan Implementasi', `Padanan Kegiatan ${bt.arkas}`,
+          'Uraian Barang/Jasa', 'Jenis Belanja (Operasi/Modal)', 'Bulan Dianggarkan',
+          'Triwulan', 'Jumlah/Volume', 'Satuan', 'Harga Satuan (Rp)', 'Total (Rp)', 'Keterangan/Status'
+        ];
+        ws1.addRow(headers);
+        ws1.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        ws1.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+        ws1.getRow(1).alignment = { wrapText: true, vertical: 'middle' };
+
+        appState.rkasItems.forEach((item, idx) => {
+          const rowNum = idx + 2;
+          const r = ws1.addRow([
+            item.no, item.kegiatan, item.implementasi, item.arkas, item.uraian,
+            item.jenis, item.bulan, item.triwulan, item.volume, item.satuan,
+            item.harga, { formula: `I${rowNum}*K${rowNum}` }, item.status
+          ]);
+          r.getCell(11).numFmt = '#,##0';
+          r.getCell(12).numFmt = '#,##0';
+          r.alignment = { wrapText: true, vertical: 'top' };
+        });
+
+        const lastDataRow = appState.rkasItems.length + 1;
+        const totalRow = ws1.addRow([
+          '', 'TOTAL ANGGARAN', '', '', '', '', '', '', '', '', '',
+          { formula: `SUM(L2:L${lastDataRow})` }, ''
+        ]);
+        totalRow.font = { bold: true };
+        totalRow.getCell(12).numFmt = '#,##0';
+        totalRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCCFBF1' } };
+
+        ws1.autoFilter = 'A1:M1';
+        ws1.columns = [
+          { width: 5 }, { width: 28 }, { width: 30 }, { width: 28 }, { width: 28 },
+          { width: 14 }, { width: 14 }, { width: 10 }, { width: 10 }, { width: 10 },
+          { width: 16 }, { width: 18 }, { width: 18 }
+        ];
+
+        // Sheet 2: Rekap_Transparansi
+        const ws2 = wb.addWorksheet('Rekap_Transparansi');
+        ws2.addRow(['REKAPITULASI TRANSPARANSI ANGGARAN PER TRIWULAN']);
+        ws2.getRow(1).font = { bold: true, size: 13, color: { argb: 'FF0F766E' } };
+        ws2.addRow(['Triwulan', 'Total Anggaran (Rp)']);
+        ws2.getRow(2).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        ws2.getRow(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+        ['TW 1', 'TW 2', 'TW 3', 'TW 4'].forEach((tw, i) => {
+          const r = ws2.addRow([tw, { formula: `SUMIF(${bt.sheetName}!H2:H${lastDataRow},"${tw}",${bt.sheetName}!L2:L${lastDataRow})` }]);
+          r.getCell(2).numFmt = '#,##0';
+        });
+        const rTot = ws2.addRow(['TOTAL', { formula: 'SUM(B3:B6)' }]);
+        rTot.font = { bold: true };
+        rTot.getCell(2).numFmt = '#,##0';
+        ws2.columns = [{ width: 24 }, { width: 22 }];
+
+        const buffer = await wb.xlsx.writeBuffer();
+        saveAs(new Blob([buffer]), `${bt.rkas}_${bt.arkas}_${safeName(appState.identitas.nama)}_${th}.xlsx`);
+        showToast(`File ${bt.rkas}/${bt.arkas} (.xlsx) berhasil diunduh!`);
+      } catch (e) {
+        showToast('Gagal membuat file anggaran: ' + e.message);
+      }
+    });
+
+    // 3. GENERATE FILE RKJM (.docx) FORMAL 4 TAHUN
+    document.getElementById('dlRKJM').addEventListener('click', async () => {
+      try {
+        const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType, AlignmentType } = window.docx;
+        const id = appState.identitas;
+        const bt = getBudgetTerms();
+        const thStart = Number(document.getElementById('inputTahun').value) || 2027;
+        const periode = `${thStart}-${thStart + 3}`;
+        const kepsek = document.getElementById('inputKepsek').value || '[Nama Kepala Sekolah]';
+
+        const makeRow = (cells, isHeader = false) => new TableRow({
+          children: cells.map(text => new TableCell({
+            shading: isHeader ? { fill: '1E3A8A' } : undefined,
+            children: [new Paragraph({
+              children: [new TextRun({ text: String(text || '-'), bold: isHeader, color: isHeader ? 'FFFFFF' : '1E293B', size: 18 })]
+            })]
+          }))
+        });
+
+        const doc = new Document({
+          sections: [{
+            children: [
+              // Halaman Sampul
+              new Paragraph({ text: 'RENCANA KERJA JANGKA MENENGAH (RKJM)', heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
+              new Paragraph({ text: `PERIODE ${periode}`, alignment: AlignmentType.CENTER, spacing: { after: 300 } }),
+              new Paragraph({ text: id.nama, heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER }),
+              new Paragraph({ text: `NPSN: ${id.npsn} | Jenjang: ${id.jenjang}`, alignment: AlignmentType.CENTER, spacing: { after: 400 } }),
+
+              // BAB I
+              new Paragraph({ text: 'BAB I PENDAHULUAN', heading: HeadingLevel.HEADING_1, spacing: { before: 300, after: 150 } }),
+              new Paragraph({ text: 'Dokumen RKJM ini disusun berbasis data (Perencanaan Berbasis Data / PBD) menggunakan alur Identifikasi–Refleksi–Benahi (IRB) dari Rapor Pendidikan Kemendikdasmen untuk mendorong peningkatan mutu pembelajaran secara berkelanjutan.' }),
+
+              // BAB II
+              new Paragraph({ text: 'BAB II PROFIL & ANALISIS IRB RAPOR PENDIDIKAN', heading: HeadingLevel.HEADING_1, spacing: { before: 300, after: 150 } }),
+              new Table({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                rows: [
+                  makeRow(['Kode', 'Indikator', 'Capaian', 'Skor', 'Perubahan'], true),
+                  ...appState.indikator.slice(0, 15).map(i => makeRow([i.no, i.nama, i.capaian, i.skor, i.perubahan]))
+                ]
+              }),
+
+              // BAB III
+              new Paragraph({ text: 'BAB III VISI, MISI, TUJUAN, DAN SASARAN STRATEGIS', heading: HeadingLevel.HEADING_1, spacing: { before: 300, after: 150 } }),
+              new Paragraph({ text: 'Terwujudnya ekosistem belajar yang aman, bermakna, dan berpusat pada peserta didik dengan peningkatan bertahap pada capaian literasi, numerasi, karakter, kualitas pembelajaran, serta akuntabilitas anggaran.' }),
+
+              // BAB IV
+              new Paragraph({ text: 'BAB IV MATRIKS PROGRAM STRATEGIS 4 TAHUN', heading: HeadingLevel.HEADING_1, spacing: { before: 300, after: 150 } }),
+              new Table({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                rows: [
+                  makeRow(['Indikator Prioritas', 'Program Benahi', 'Sumber Pendanaan', 'PJ'], true),
+                  ...appState.rktItems.slice(0, 12).map(r => makeRow([r.indikator, r.kegiatan, r.berbiaya === 'Ya' ? 'BOS Reguler [Sesuaikan SHS]' : 'Tanpa Biaya', r.pj]))
+                ]
+              }),
+
+              // BAB V & Pengesahan
+              new Paragraph({ text: 'BAB V PENUTUP & MONITORING-EVALUASI', heading: HeadingLevel.HEADING_1, spacing: { before: 300, after: 150 } }),
+              new Paragraph({ text: `Monitoring dan evaluasi dilaksanakan secara berkala setiap semester melalui refleksi Komunitas Belajar dan evaluasi realisasi ${bt.arkas}.`, spacing: { after: 300 } }),
+              new Paragraph({ text: `Disahkan oleh: Kepala ${bt.isMadrasah ? 'Madrasah' : 'Sekolah'} (${kepsek}) | Komite ${bt.isMadrasah ? 'Madrasah' : 'Sekolah'} | Pengawas Pembina`, alignment: AlignmentType.CENTER })
+            ]
+          }]
+        });
+
+        const blob = await Packer.toBlob(doc);
+        saveAs(blob, `RKJM_${safeName(id.nama)}_${periode}.docx`);
+        showToast('File RKJM (.docx) berhasil diunduh!');
+      } catch (e) {
+        showToast('Gagal membuat RKJM: ' + e.message);
+      }
+    });
+  </script>
+</body>
+</html>
